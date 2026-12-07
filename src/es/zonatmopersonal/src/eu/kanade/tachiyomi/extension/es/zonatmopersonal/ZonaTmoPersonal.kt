@@ -5,16 +5,16 @@ import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
-import eu.kanade.tachiyomi.source.model.SMangaUpdate
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.asJsoup
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.getPreferences
@@ -56,9 +56,9 @@ abstract class ZonaTmoPersonal :
                 .set("X-Requested-With", "XMLHttpRequest")
                 .build()
 
-    override suspend fun getPopularManga(page: Int): MangasPage = getMangaList(page, "", FilterList())
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getMangaList(page, "", FilterList())
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage {
+    override suspend fun getLatestMangaList(page: Int): MangasPage {
         val url =
             "$baseUrl/ultimas-subidas"
                 .toHttpUrl()
@@ -85,10 +85,8 @@ abstract class ZonaTmoPersonal :
                 val mangaUrl = mangaIdentityUrl(title, type)
                 if (!seenMangaUrls.add(mangaUrl)) return@mapNotNull null
 
-                SManga.create().apply {
+                SManga(url = "", title = title, thumbnailUrl = thumbnailUrl).apply {
                     setUrlWithoutDomain(mangaUrl)
-                    this.title = title
-                    thumbnail_url = thumbnailUrl
                 }
             }
 
@@ -140,9 +138,8 @@ abstract class ZonaTmoPersonal :
             document.select("#pills-$period .ranked-item a[href*=/library/]").mapNotNull { link ->
                 val canonicalUrl = link.attr("abs:href").toCanonicalMangaUrl()
                 val title = link.select("span").last()?.textOrNull() ?: return@mapNotNull null
-                SManga.create().apply {
+                SManga(url = "", title = title).apply {
                     setUrlWithoutDomain(mangaIdentityUrl(title, canonicalUrl.mangaType()))
-                    this.title = title
                     memo = memo.withCanonicalMangaUrl(canonicalUrl)
                 }
             }
@@ -209,15 +206,17 @@ abstract class ZonaTmoPersonal :
                 ?.takeIf(String::isNotEmpty)
                 ?: return null
 
-        return SManga.create().apply {
+        return SManga(
+            url = "",
+            title = title,
+            thumbnailUrl =
+            link
+                .selectFirst("img.cover-bg-img")
+                ?.attr("abs:src")
+                ?.ifBlank { link.selectFirst(".thumbnail.book")?.attr("data-bg") },
+        ).apply {
             setUrlWithoutDomain(mangaIdentityUrl(title, type))
-            this.title = title
             memo = memo.withCanonicalMangaUrl(canonicalUrl)
-            thumbnail_url =
-                link
-                    .selectFirst("img.cover-bg-img")
-                    ?.attr("abs:src")
-                    ?.ifBlank { link.selectFirst(".thumbnail.book")?.attr("data-bg") }
         }
     }
 
@@ -241,7 +240,7 @@ abstract class ZonaTmoPersonal :
         ?.let { baseUrl.toHttpUrl().resolve(it)?.toString() }
         ?: super.getMangaUrl(manga)
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -256,12 +255,11 @@ abstract class ZonaTmoPersonal :
                 ).toCanonicalMangaUrl()
         val document = client.get(baseUrl.toHttpUrl().resolve(canonicalUrl)!!, Fetch.DOCUMENT).asJsoup()
         return SMangaUpdate(
-            manga =
             parseMangaDetails(document).apply {
                 url = manga.url
                 memo = manga.memo.withCanonicalMangaUrl(canonicalUrl)
             },
-            chapters = parseChapterList(document),
+            parseChapterList(document),
         )
     }
 
@@ -285,9 +283,11 @@ abstract class ZonaTmoPersonal :
         ?.pathSegments
         ?.getOrNull(1)
 
-    private fun parseMangaDetails(document: Document) = SManga.create().apply {
-        title = document.selectFirst("h1.element-title")!!.text()
-        thumbnail_url = document.selectFirst("img.book-thumbnail")?.attr("abs:src")
+    private fun parseMangaDetails(document: Document) = SManga(
+        url = "",
+        title = document.selectFirst("h1.element-title")!!.text(),
+    ).apply {
+        thumbnailUrl = document.selectFirst("img.book-thumbnail")?.attr("abs:src")
         description = document.selectFirst("#manga-synopsis")?.text()?.trim()
         genre =
             document
@@ -298,11 +298,11 @@ abstract class ZonaTmoPersonal :
         artist = subtitleValues(document, "Artista/s").joinToString().ifBlank { null }
         status =
             when (subtitleText(document, "Estado").lowercase(Locale.ROOT)) {
-                "en emisión", "en emision", "publicándose", "publicandose" -> SManga.ONGOING
-                "completado", "finalizado" -> SManga.COMPLETED
-                "en pausa", "hiatus" -> SManga.ON_HIATUS
-                "cancelado" -> SManga.CANCELLED
-                else -> SManga.UNKNOWN
+                "en emisión", "en emision", "publicándose", "publicandose" -> SManga.Status.ONGOING
+                "completado", "finalizado" -> SManga.Status.COMPLETED
+                "en pausa", "hiatus" -> SManga.Status.ON_HIATUS
+                "cancelado" -> SManga.Status.CANCELLED
+                else -> SManga.Status.UNKNOWN
             }
         initialized = true
     }
@@ -357,17 +357,16 @@ abstract class ZonaTmoPersonal :
                 )
 
             row.select(".chapter-detail a[href*=/view_uploads/]").map { link ->
-                SChapter.create().apply {
+                SChapter(url = "", name = "Capítulo $numberText").apply {
                     setUrlWithoutDomain(link.attr("abs:href"))
-                    name = "Capítulo $numberText"
-                    chapter_number = numberText.toFloatOrNull() ?: -1f
+                    chapterNumber = numberText.toFloatOrNull() ?: -1f
                     scanlator =
                         link
                             .parent()
                             ?.selectFirst("a[href*=/groups/]")
                             ?.text()
                             ?.trim()
-                    date_upload = date
+                    dateUpload = date
                 }
             }
         }.distinctBy { it.url }
