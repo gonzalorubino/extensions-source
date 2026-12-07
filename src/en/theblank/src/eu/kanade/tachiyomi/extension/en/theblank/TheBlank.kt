@@ -2,18 +2,19 @@ package eu.kanade.tachiyomi.extension.en.theblank
 
 import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.source.model.FilterList
-import eu.kanade.tachiyomi.source.model.MangasPage
-import eu.kanade.tachiyomi.source.model.Page
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
 import keiyoushi.annotation.Source
 import keiyoushi.network.Fetch
 import keiyoushi.network.get
 import keiyoushi.network.rateLimit
 import keiyoushi.source.KeiSource
-import keiyoushi.source.SMangaUpdate
+import keiyoushi.source.model.MangasPage
+import keiyoushi.source.model.Page
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
+import keiyoushi.source.model.SMangaUpdate
 import keiyoushi.utils.firstInstanceOrNull
 import keiyoushi.utils.parseAs
+import keiyoushi.utils.stringOrNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -73,9 +74,9 @@ abstract class TheBlank : KeiSource() {
 
     override fun getHomeUrl(): String = "$baseUrl/partner/login"
 
-    override suspend fun getPopularManga(page: Int): MangasPage = getSearchMangaList(page, "", FilterList())
+    override suspend fun getPopularMangaList(page: Int): MangasPage = getSearchMangaList(page, "", FilterList())
 
-    override suspend fun getLatestUpdates(page: Int): MangasPage = throw UnsupportedOperationException()
+    override suspend fun getLatestMangaList(page: Int): MangasPage = throw UnsupportedOperationException()
 
     override suspend fun getSearchMangaList(page: Int, query: String, filters: FilterList): MangasPage {
         val genres = filters.firstInstanceOrNull<GenreFilter>()
@@ -114,12 +115,20 @@ abstract class TheBlank : KeiSource() {
         StatusFilter(),
     )
 
-    override fun getMangaUrl(manga: SManga): String = baseUrl.toHttpUrl().newBuilder()
-        .addPathSegment("library")
-        .addQueryParameter("search", manga.title)
-        .toString()
+    override fun getMangaUrl(manga: SManga): String = manga.memo["slug"]?.stringOrNull
+        ?.let { "$baseUrl/serie/$it" }
+        ?: baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("library")
+            .addQueryParameter("search", manga.title)
+            .toString()
 
-    override suspend fun fetchMangaUpdate(
+    override suspend fun getMangaByUrl(url: HttpUrl): SManga? {
+        if (url.host != baseUrl.toHttpUrl().host || url.pathSegments.firstOrNull() != "serie") return null
+        val slug = url.pathSegments.getOrNull(1) ?: return null
+        return fetchSeries().firstOrNull { it.slug == slug }?.toSManga()
+    }
+
+    override suspend fun getMangaUpdate(
         manga: SManga,
         chapters: List<SChapter>,
         fetchDetails: Boolean,
@@ -136,14 +145,16 @@ abstract class TheBlank : KeiSource() {
         },
         chapters = {
             if (fetchChapters) {
-                fetchAll<ChapterDto>("$apiUrl/series/${manga.url}/chapters").toSChapters()
+                fetchAll<ChapterDto>("$apiUrl/series/${manga.url}/chapters").toSChapters(manga.memo["slug"]?.stringOrNull)
             } else {
                 chapters
             }
         },
     )
 
-    override fun getChapterUrl(chapter: SChapter): String = "$baseUrl/library"
+    override fun getChapterUrl(chapter: SChapter): String = chapter.memo["slug"]?.stringOrNull
+        ?.let { "$baseUrl/serie/$it" }
+        ?: "$baseUrl/library"
 
     override suspend fun getPageList(chapter: SChapter): List<Page> = fetchChapterPages(chapter.url).toPages()
 

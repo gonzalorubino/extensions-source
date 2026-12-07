@@ -1,7 +1,7 @@
 package eu.kanade.tachiyomi.extension.en.toonkotsu
 
-import eu.kanade.tachiyomi.source.model.SChapter
-import eu.kanade.tachiyomi.source.model.SManga
+import keiyoushi.source.model.SChapter
+import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -65,16 +65,16 @@ class SeriesDto(
         url = "/title/$hid"
         title = this@SeriesDto.title
         // The size the site's own title page shows
-        thumbnail_url = cover?.let { "$baseUrl$it".toHttpUrl() }?.let { it.newBuilder().setPathSegment(it.pathSize - 1, "720.webp").build().toString() }
+        thumbnailUrl = cover?.let { "$baseUrl$it".toHttpUrl() }?.let { it.newBuilder().setPathSegment(it.pathSize - 1, "720.webp").build().toString() }
         author = authors.joinToString().ifEmpty { null }
         val shownTags = if (showSpoilerTags) tags else tags - spoilerTags.toSet()
         genre = (listOfNotNull(type, shownTags.firstOrNull(DEMOGRAPHICS::contains)) + shownTags).distinct().joinToString().ifEmpty { null }
         status = when (this@SeriesDto.status) {
-            "Ongoing" -> SManga.ONGOING
-            "Complete" -> SManga.COMPLETED
-            "Hiatus" -> SManga.ON_HIATUS
-            "Canceled" -> SManga.CANCELLED
-            else -> SManga.UNKNOWN
+            "Ongoing" -> SManga.Status.ONGOING
+            "Complete" -> SManga.Status.COMPLETED
+            "Hiatus" -> SManga.Status.ON_HIATUS
+            "Canceled" -> SManga.Status.CANCELLED
+            else -> SManga.Status.UNKNOWN
         }
     }
 
@@ -256,12 +256,12 @@ class ChapterDto(
     fun toSChapter(mangaUrl: String, withSourceCode: Boolean, nameFormat: String) = SChapter.create().apply {
         url = "$mangaUrl/$id"
         // The site shows the volume as a badge next to the label. Unnumbered chapters keep the label, or the app reads the volume as their number
-        val volumeBadge = volume?.trim()?.takeIf { number != null && it.isNotEmpty() && nameFormat != NAME_LABEL && !VOLUME_REGEX.containsMatchIn(label) }?.let { "Vol.$it" }
-        val numberPrefix = number?.toString()?.removeSuffix(".0")?.takeIf { nameFormat == NAME_VOLUME_NUMBER && NUMBER_REGEX.findAll(label).none { match -> match.value == it } }?.let { "Ch.$it" }
+        val volumeBadge = this@ChapterDto.volume?.trim()?.takeIf { this@ChapterDto.number != null && it.isNotEmpty() && nameFormat != NAME_LABEL && !VOLUME_REGEX.containsMatchIn(label) }?.let { "Vol.$it" }
+        val numberPrefix = this@ChapterDto.number?.toString()?.removeSuffix(".0")?.takeIf { nameFormat == NAME_VOLUME_NUMBER && NUMBER_REGEX.findAll(label).none { match -> match.value == it } }?.let { "Ch.$it" }
         name = listOfNotNull(volumeBadge, numberPrefix, label).joinToString(" ")
         // The site's own chapter number; names can count per season or per arc, or have none
-        number?.let { chapter_number = it.toFloat() }
-        date_upload = uploadedAt ?: 0L
+        this@ChapterDto.number?.let { chapterNumber = it.toFloat() }
+        dateUpload = uploadedAt ?: 0L
         // The site has no names for its sources, only codes; "incomplete" is the site's word for a partial upload
         val notes = listOfNotNull(src?.takeIf { withSourceCode }, "incomplete".takeIf { partial })
         scanlator = group?.name?.let { name -> if (notes.isEmpty()) name else "$name (${notes.joinToString()})" }
