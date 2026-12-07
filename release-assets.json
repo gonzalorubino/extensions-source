@@ -1,12 +1,12 @@
 {
   "eu.kanade.tachiyomi.extension.es.zonatmopersonal": {
     "apk": {
-      "name": "tachiyomi-es.zonatmopersonal-v1.6.4.apk",
-      "sha256": "410e646e94e6ef03c6aedf136d74f789ee853e73779a305c0fd49d069b0785eb"
+      "name": "tachiyomi-es.zonatmopersonal-v1.6.5.apk",
+      "sha256": "148a99defb99ab3ddc76e6cdcd166678e52ff52c3e0d588472f8e87203324277"
     },
     "jar": {
-      "name": "tachiyomi-es.zonatmopersonal-v1.6.4.jar",
-      "sha256": "4d592daefa5e6807f5107633298de0e4c1428dc4b932f328a3c90e6bbcdfb8b2"
+      "name": "tachiyomi-es.zonatmopersonal-v1.6.5.jar",
+      "sha256": "7f8c7cd0df3ff2c49cd6c8d18fd335b209d801b17a081aae9bcbe6caf4e8138a"
     }
   }
 }
