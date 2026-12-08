@@ -11,13 +11,13 @@
         "name": "ZonaTMO (Personal)",
         "packageName": "eu.kanade.tachiyomi.extension.es.zonatmopersonal",
         "resources": {
-          "apkUrl": "https://github.com/gonzalorubino/extensions-source/releases/download/6122a32/tachiyomi-es.zonatmopersonal-v1.6.5.apk",
+          "apkUrl": "https://github.com/gonzalorubino/extensions-source/releases/download/d494576/tachiyomi-es.zonatmopersonal-v1.6.6.apk",
           "iconUrl": "https://raw.githubusercontent.com/gonzalorubino/extensions-source/main/src/es/zonatmopersonal/res/mipmap-xhdpi/ic_launcher.png",
-          "jarUrl": "https://github.com/gonzalorubino/extensions-source/releases/download/6122a32/tachiyomi-es.zonatmopersonal-v1.6.5.jar"
+          "jarUrl": "https://github.com/gonzalorubino/extensions-source/releases/download/d494576/tachiyomi-es.zonatmopersonal-v1.6.6.jar"
         },
         "extensionLib": "1.6",
-        "versionCode": "106005",
-        "versionName": "1.6.5",
+        "versionCode": "106006",
+        "versionName": "1.6.6",
         "contentWarning": "CONTENT_WARNING_MIXED",
         "sources": [
           {
