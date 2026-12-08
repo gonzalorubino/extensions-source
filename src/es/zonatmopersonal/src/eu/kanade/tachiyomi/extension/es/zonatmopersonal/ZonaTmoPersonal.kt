@@ -285,7 +285,8 @@ abstract class ZonaTmoPersonal :
 
     private fun parseMangaDetails(document: Document) = SManga(
         url = "",
-        title = document.selectFirst("h1.element-title")!!.text(),
+        title = document.selectFirst("h1.element-title")?.text()
+            ?: throw Exception("Ficha sin título: ${document.location()} (\"${document.title()}\")"),
     ).apply {
         thumbnailUrl = document.selectFirst("img.book-thumbnail")?.attr("abs:src")
         description = document.selectFirst("#manga-synopsis")?.text()?.trim()
