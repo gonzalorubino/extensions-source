@@ -285,20 +285,20 @@ abstract class ZonaTmoPersonal :
 
     private fun parseMangaDetails(document: Document) = SManga(
         url = "",
-        title = document.selectFirst("h1.element-title")?.text()
+        title = document.selectFirst("h1.zt-hd__title")?.text()
             ?: throw Exception("Ficha sin título: ${document.location()} (\"${document.title()}\")"),
     ).apply {
-        thumbnailUrl = document.selectFirst("img.book-thumbnail")?.attr("abs:src")
+        thumbnailUrl = document.selectFirst(".zt-hd__cover img")?.attr("abs:src")
         description = document.selectFirst("#manga-synopsis")?.text()?.trim()
         genre =
             document
-                .select(".element-header-content-text a[href*=/tag/]")
+                .select(".zt-hd__genres a[href*=/tag/]")
                 .joinToString { it.text().trim() }
                 .ifBlank { null }
-        author = subtitleValues(document, "Autor/es").joinToString().ifBlank { null }
-        artist = subtitleValues(document, "Artista/s").joinToString().ifBlank { null }
+        author = factValues(document, "Autor", "Autores").joinToString().ifBlank { null }
+        artist = factValues(document, "Arte", "Artista", "Artistas").joinToString().ifBlank { null }
         status =
-            when (subtitleText(document, "Estado").lowercase(Locale.ROOT)) {
+            when (document.selectFirst(".zt-hd__state")?.text()?.trim()?.lowercase(Locale.ROOT)) {
                 "en emisión", "en emision", "publicándose", "publicandose" -> SManga.Status.ONGOING
                 "completado", "finalizado" -> SManga.Status.COMPLETED
                 "en pausa", "hiatus" -> SManga.Status.ON_HIATUS
@@ -308,39 +308,17 @@ abstract class ZonaTmoPersonal :
         initialized = true
     }
 
-    private fun subtitleValues(
+    private fun factValues(
         document: Document,
-        label: String,
-    ): List<String> {
-        val heading =
-            document
-                .select("h5.element-subtitle")
-                .firstOrNull { it.text().trim().equals(label, true) }
-                ?: return emptyList()
-        val values = mutableListOf<String>()
-        var sibling = heading.nextElementSibling()
-        while (sibling != null && !sibling.`is`("h5.element-subtitle")) {
-            values += sibling.select("a").map { it.text().trim() }.filter(String::isNotEmpty)
-            sibling = sibling.nextElementSibling()
-        }
-        return values.distinct()
-    }
-
-    private fun subtitleText(
-        document: Document,
-        label: String,
-    ): String {
-        val heading =
-            document
-                .select("h5.element-subtitle")
-                .firstOrNull { it.text().trim().equals(label, true) }
-                ?: return ""
-        return heading
-            .nextElementSibling()
-            ?.text()
-            ?.trim()
-            .orEmpty()
-    }
+        vararg labels: String,
+    ): List<String> = document
+        .select(".zt-hd__facts > div")
+        .firstOrNull { row -> row.selectFirst("dt")?.text()?.trim()?.let { text -> labels.any { it.equals(text, true) } } == true }
+        ?.select("dd a")
+        ?.map { it.text().trim() }
+        ?.filter(String::isNotEmpty)
+        ?.distinct()
+        .orEmpty()
 
     private fun parseChapterList(document: Document): List<SChapter> = document
         .select("li.upload-link")
