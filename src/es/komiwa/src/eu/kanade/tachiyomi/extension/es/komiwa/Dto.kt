@@ -5,6 +5,8 @@ import keiyoushi.source.model.SManga
 import keiyoushi.utils.MarkdownDescription
 import keiyoushi.utils.tryParse
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.time.Instant
 
 @Serializable
@@ -50,11 +52,14 @@ class MangaDto(
         url = slug
         title = this@MangaDto.title
         thumbnailUrl = cover
+        memo = buildJsonObject {
+            put("id", id)
+        }
     }
 
     fun toSMangaDetails() = toSManga().apply {
         author = authors?.joinToString { it.name }?.ifEmpty { null }
-        genre = listOfNotNull(type?.name, demography?.name).plus(this@MangaDto.genres.orEmpty().map { it.name }).joinToString().ifEmpty { null }
+        genres = listOfNotNull(type?.name, demography?.name).plus(this@MangaDto.genres.orEmpty().map { it.name })
         status = when (this@MangaDto.status?.slug) {
             "ongoing" -> SManga.Status.ONGOING
             "completed" -> SManga.Status.COMPLETED
@@ -102,7 +107,7 @@ class ChapterDto(
         // The site lists chapters by number; their titles mostly repeat the series title
         name = "Capítulo ${this@ChapterDto.number}"
         chapterNumber = this@ChapterDto.number.toFloatOrNull() ?: -1f
-        scanlator = group?.name
+        scanlators = listOfNotNull(group?.name)
         // The newest chapters can have no publication date yet
         dateUpload = Instant.tryParse(publishedAt ?: createdAt)
     }

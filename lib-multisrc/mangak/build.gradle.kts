@@ -3,7 +3,7 @@ plugins {
 }
 
 keiyoushi {
-    baseVersionCode = 10
+    baseVersionCode = 13
 
     deeplink {
         path("/..*")

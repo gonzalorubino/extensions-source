@@ -53,7 +53,7 @@ data class EZManhwaSeriesDto(
                 append("\n\nAlternative Titles: $alternativeTitles")
             }
         }.trim().takeIf { it.isNotBlank() }
-        genre = this@EZManhwaSeriesDto.genres?.joinToString { it.name }
+        genres = this@EZManhwaSeriesDto.genres?.map { it.name }.orEmpty()
         status = when (this@EZManhwaSeriesDto.status) {
             "ONGOING", "MASS_RELEASED" -> SManga.Status.ONGOING
             "COMPLETED" -> SManga.Status.COMPLETED
@@ -79,6 +79,7 @@ data class EZManhwaChapterDto(
     val slug: String,
     val number: Double? = null,
     val title: String? = null,
+    val cover: String? = null,
     val requiresPurchase: Boolean? = null,
     val createdAt: String? = null,
     val becameFreeAt: String? = null,
@@ -109,6 +110,7 @@ data class EZManhwaChapterDto(
         name = prefix + chapterName
         chapterNumber = this@EZManhwaChapterDto.number?.toFloat() ?: -1f
         dateUpload = EZMANHWA_DATE_FORMAT.tryParse(becameFreeAt ?: createdAt)
+        thumbnail = cover?.let { SChapter.Thumbnail(it) }
     }
 
     private fun isChapterTitle(title: String, numStr: String): Boolean = title.contains(numStr) && CHAPTER_PREFIX_REGEX.matches(title)
