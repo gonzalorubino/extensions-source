@@ -23,6 +23,9 @@ class PageStatus(
     val error: String?,
 )
 
+@Serializable
+class TurnstileToken(private val token: String)
+
 /** What `catalog.js` read: the comics page's cards per status, and the site search's results for a query. */
 @Serializable
 class CatalogPage(val cards: List<String>, val results: String?)
@@ -39,7 +42,8 @@ fun parseStatus(status: String?) = when (status?.lowercase()) {
     "ongoing" -> SManga.Status.ONGOING
     "hiatus" -> SManga.Status.ON_HIATUS
     "completed" -> SManga.Status.COMPLETED
-    "canceled", "dropped" -> SManga.Status.CANCELLED
+    "canceled" -> SManga.Status.CANCELLED
+    "dropped" -> SManga.Status.DROPPED
     else -> SManga.Status.UNKNOWN
 }
 

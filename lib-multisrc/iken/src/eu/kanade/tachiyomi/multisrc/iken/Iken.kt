@@ -30,11 +30,13 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.internal.closeQuietly
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 
 abstract class Iken :
@@ -43,6 +45,28 @@ abstract class Iken :
 
     protected open val apiUrl: String
         get() = baseUrl.replace("https://", "https://api.")
+
+    // The site's shield rejects requests that have no cookie of it with a 403, while a browser's
+    // first visit gets a challenge that sets one. Load the home page to get the cookie, then retry.
+    private fun HttpUrl.hasShieldCookie() = client.cookieJar.loadForRequest(this)
+        .any { it.name.contains(SHIELD_COOKIE) }
+
+    override fun OkHttpClient.Builder.configureClient(): OkHttpClient.Builder = addInterceptor { chain ->
+        val request = chain.request()
+        val response = chain.proceed(request)
+
+        if (response.code == 403 && !request.url.hasShieldCookie()) {
+            response.close()
+            val homeRequest = Request.Builder()
+                .url(baseUrl)
+                .headers(headers)
+                .fetch(Fetch.DOCUMENT)
+                .build()
+            chain.proceed(homeRequest).close()
+            return@addInterceptor chain.proceed(request)
+        }
+        response
+    }
 
     private val preferences: SharedPreferences by getPreferencesLazy()
 
@@ -142,7 +166,7 @@ abstract class Iken :
     private val novelIdsMutex = Mutex()
 
     private suspend fun getNovelIds(): Set<Int> = novelIdsMutex.withLock {
-        cachedNovelIds?.takeIf { System.currentTimeMillis() - novelIdsFetchTime < 1.hours.inWholeMilliseconds }
+        cachedNovelIds?.takeIf { Clock.System.now().toEpochMilliseconds() - novelIdsFetchTime < 1.hours.inWholeMilliseconds }
             ?: buildSet {
                 var page = 1
                 do {
@@ -155,7 +179,7 @@ abstract class Iken :
                 } while (data.novelPosts.isNotEmpty() && size < data.novelTotalCount)
             }.also {
                 cachedNovelIds = it
-                novelIdsFetchTime = System.currentTimeMillis()
+                novelIdsFetchTime = Clock.System.now().toEpochMilliseconds()
             }
     }
 
@@ -343,7 +367,7 @@ abstract class Iken :
         val id = chapter.memo["id"]?.int ?: throw Exception("Refresh Chapter List")
         if (chapterPagesFromHtml) {
             val urls = client.get(getChapterUrl(chapter), Fetch.DOCUMENT).asJsoup()
-                .select("img[data-reader-page-image]")
+                .select("img[data-reader-page-image], .comic-images-wrapper img")
                 .map { it.absUrl("src") }
             updateViews(null, id)
             return urls.mapIndexed { idx, url -> Page(idx, imageUrl = url) }
@@ -418,6 +442,7 @@ abstract class Iken :
     companion object {
         const val SHOW_LOCKED_CHAPTER_PREF_KEY = "pref_show_locked_chapters"
         const val USE_CHAPTERS_API_PREF_KEY = "pref_use_chapters_api"
+        private const val SHIELD_COOKIE = "vShield"
         val NUMBER_REGEX = Regex("\\d+")
     }
 }

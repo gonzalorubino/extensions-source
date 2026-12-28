@@ -86,7 +86,7 @@ use case. Each lib is documented in KDoc, published with `core` as the [API refe
 | [`lib-synchrony`](https://github.com/keiyoushi/extensions-source/tree/main/lib/synchrony)                 | JavaScript deobfuscation via the Synchrony engine (QuickJS sandbox)                     |
 | [`lib-textinterceptor`](https://github.com/keiyoushi/extensions-source/tree/main/lib/textinterceptor)     | Renders plain text or HTML as a PNG image page                                          |
 | [`lib-unpacker`](https://github.com/keiyoushi/extensions-source/tree/main/lib/unpacker)                   | Unpacks Dean Edwards-packed JavaScript; substring extraction helpers                    |
-| [`lib-webviewpatch`](https://github.com/keiyoushi/extensions-source/tree/main/lib/webviewpatch)           | Makes WebView send requests without X-Requested-With, through the Keiyoushi Runtime     |
+| [`lib-webviewpatch`](https://github.com/keiyoushi/extensions-source/tree/main/lib/webviewpatch)           | Drops WebView's X-Requested-With, turns on its missing web APIs (Keiyoushi Runtime)     |
 
 > [!NOTE]
 > The table above highlights the most commonly used libraries. Check the `lib/` directory for the full list of available modules and their source files.
@@ -110,6 +110,9 @@ reference, also published as the [API reference](https://keiyoushi.github.io/ext
 | Next.js page data               | `extractNextJs`, `extractNextJsRsc`                                                                 | [`utils/NextJs.kt`](core/src/main/kotlin/keiyoushi/utils/NextJs.kt)                                   |
 | Dates                           | `Instant.tryParse`, `tryParseDate`, `tryParseDateTime`, `tryParseZonedDateTime`                     | [`utils/Date.kt`](core/src/main/kotlin/keiyoushi/utils/Date.kt)                                       |
 | Descriptions (Markdown)         | `MarkdownDescription.Builder`, `toMarkdown`, `escapeMarkdown`, `ratingStars`                        | [`utils/Markdown.kt`](core/src/main/kotlin/keiyoushi/utils/Markdown.kt)                               |
+| Manga language tags             | `languageTag`, `comicTypeLanguage`, `countryLanguage`, `toMangaLanguage`                            | [`utils/Language.kt`](core/src/main/kotlin/keiyoushi/utils/Language.kt)                               |
+| Tracker ids from links          | `toTrackers`                                                                                        | [`utils/Trackers.kt`](core/src/main/kotlin/keiyoushi/utils/Trackers.kt)                               |
+| View, like and follower counts  | `parseCount`                                                                                        | [`utils/Count.kt`](core/src/main/kotlin/keiyoushi/utils/Count.kt)                                     |
 | Legacy stored paths             | `getUrlWithoutDomain`                                                                               | [`source/model/UrlWithoutDomain.kt`](core/src/main/kotlin/keiyoushi/source/model/UrlWithoutDomain.kt) |
 | Filters                         | `firstInstance`, `firstInstanceOrNull`                                                              | [`utils/Collections.kt`](core/src/main/kotlin/keiyoushi/utils/Collections.kt)                         |
 | Preferences                     | `getPreferences`, `getPreferencesLazy`                                                              | [`utils/Preferences.kt`](core/src/main/kotlin/keiyoushi/utils/Preferences.kt)                         |
@@ -271,11 +274,28 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
   - `SManga.genres` is a list with one entry per genre or tag (`elements.map { it.text() }`, no `joinToString`).
   - `SManga.description` is Markdown: build it with `MarkdownDescription.Builder` or `toMarkdown`, and pass plain text
     through `escapeMarkdown`.
-  - `SManga.status` is an `SManga.Status` value, `SManga.Status.UNKNOWN` by default.
+  - `SManga.status` is an `SManga.Status` value, `SManga.Status.UNKNOWN` by default. A manga the site (often a
+    scanlator) stopped releasing is `DROPPED`, one whose publication ended early is `CANCELLED`, and one not started
+    yet is `UPCOMING` ([older apps](#apps-without-tachiyomix-17)).
+  - Set `SManga.altTitles` to the other titles the source lists for the manga, not in the description ([older apps](#apps-without-tachiyomix-17)).
+  - If the source rates the manga, set `SManga.rating` with `SManga.Rating.of(value, max, votes)`, `max` being the top
+    of the site's scale. Leave it `null` for an unrated manga, not `0` ([older apps](#apps-without-tachiyomix-17)).
+  - If the source counts views, likes or followers (subscribers, bookmarks) of the manga, set `SManga.stats`
+    (`SManga.Stats(views = 1200)`), leaving out counts it doesn't give ([older apps](#apps-without-tachiyomix-17)).
+  - Set `SManga.externalLinks` to the source's links to other sites about the manga (official site, stores, raw
+    source) as `SManga.ExternalLink(label, url)` ([older apps](#apps-without-tachiyomix-17)).
+  - Labelled facts with no member of their own (publisher, year, characters, parodies) go in `SManga.extraInfo` as
+    `SManga.ExtraInfo(label, value)` or `SManga.ExtraInfo(label, values)`, the label in the source's language ([older apps](#apps-without-tachiyomix-17)).
+  - In a source with `lang = "all"`, set `SManga.language` to the manga's language as an IETF BCP 47 tag (`en`,
+    `pt-BR`); other sources leave it `null`. Set `SManga.originalLanguage` when the source says what language the
+    manga first came out in; a type of Manga, Manhwa or Manhua gives `ja`, `ko` or `zh`, which
+    `comicTypeLanguage(type)` maps for you, and `countryLanguage(code)` does the same for a country (`KR`)
+    ([older apps](#apps-without-tachiyomix-17)).
   - If the source gives an age rating, set `SManga.contentRating` (`Everyone`, `Teen`, `Mature` or `Adults`) and keep
     any rating genre tags ([older apps](#apps-without-tachiyomix-17)).
   - If the source links the manga to trackers, set `SManga.trackers` to each tracker's id for it
-    (`SManga.Trackers(myAnimeList = "21")`), the id as the tracker's API uses it ([older apps](#apps-without-tachiyomix-17)).
+    (`SManga.Trackers(myAnimeList = "21")`), the id as the tracker's API uses it, or `links.toTrackers()` when the
+    source gives links ([older apps](#apps-without-tachiyomix-17)).
   - If the source has a wide header image, set `SManga.banner` to its URL ([older apps](#apps-without-tachiyomix-17)).
   - If the source states how its entries read, set `SManga.readingMode` (`RightToLeft`, `LeftToRight` or
     `LongStrip`). Leave it `null` when the source doesn't say ([older apps](#apps-without-tachiyomix-17)).
@@ -292,8 +312,16 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 
 #### Chapter
 
-- Keep the site's chapter names as they are. Set `SChapter.chapterNumber` only from a number the site gives, not
-  from a position in the list; left at `-1`, the app parses it from the name.
+- Keep the site's chapter names as they are. Set `SChapter.number` only from a number the site gives, not from a
+  position in the list; left at its `Double.NaN` default, the app reads the number off the name. Set it to `null`
+  only for a chapter the site leaves unnumbered, which stops the app looking. Set `SChapter.volume` when the site
+  groups chapters into volumes; it stays `null` when the site doesn't say ([older apps](#apps-without-tachiyomix-17)).
+
+- In a source with `lang = "all"`, set `SChapter.language` to the chapter's language as an IETF BCP 47 tag; other
+  sources leave it `null` ([older apps](#apps-without-tachiyomix-17)).
+
+- Set `SChapter.note` to a short piece of text the site shows next to the chapter, such as when a locked chapter
+  unlocks. Set `SChapter.stats` to the chapter's view and like counts ([older apps](#apps-without-tachiyomix-17)).
 
 - `SChapter.dateUpload` is the [UNIX Epoch time](https://en.wikipedia.org/wiki/Unix_time)
   **expressed in milliseconds**.
@@ -313,6 +341,11 @@ open class UriPartFilter(displayName: String, private val vals: Array<Pair<Strin
 - If the source has a thumbnail image per chapter, set `SChapter.thumbnail` to
   `SChapter.Thumbnail(url, aspectRatio)`, where `aspectRatio` is the image's width divided by its height
   (defaults to `1.0`) ([older apps](#apps-without-tachiyomix-17)).
+
+- If a chapter needs unlocking before it can be read (payment, waiting, login), set `SChapter.contentAccess` to
+  `Locked`, or `Scheduled(unlockAt)` when it unlocks on its own at a known time; `Unlocked` for one the user has
+  unlocked. Don't add 🔒 to the name: [older apps](#apps-without-tachiyomix-17) show `🔒 ` before the chapter name
+  instead.
 
 - `getChapterUrl` backs "Open in WebView" in the reader; override it like `getMangaUrl`.
 
@@ -346,6 +379,12 @@ Set these regardless of the app. Apps built on an older tachiyomix handle them a
 | `SManga.trackers`                                         | Ignored.                                                            |
 | `SManga.banner`                                           | Not shown.                                                          |
 | `SManga.readingMode`                                      | Ignored.                                                            |
+| `SManga.Status.DROPPED`, `UPCOMING`                       | Sent as `CANCELLED` and `UNKNOWN`.                                  |
+| `SManga.altTitles`, `externalLinks`                       | In the description, under English headings.                         |
+| `SManga.rating`, `stats`, `extraInfo`                     | In the description.                                                 |
+| `SManga.language`, `originalLanguage`                     | Ignored; keep any language or type genre tags.                      |
+| `SChapter.number`                                         | Sent as the old `chapter_number`; `NaN` as `-1`, `null` as `-2`.    |
+| `SChapter.volume`, `language`, `note`, `stats`            | Ignored; the chapter name is left as the source wrote it.           |
 | `SChapter.thumbnail`                                      | Not shown.                                                          |
 | `SChapter.hasMusic`, `Page.musicKey`                      | No music; ` ♫` is appended to the chapter name.                     |
 | `supportsRelatedMangas`, `getRelatedMangaList`            | Not called, except on Komikku.                                      |
@@ -407,7 +446,6 @@ The notes below go beyond what lint checks.
 - **`supportsLatest` convention:** If a source only has the latest listing, use that for the popular listing and set `supportsLatest = false`.
 - **When to bump `source { versionId = ... }`:** The `versionId` field in the `source {}` block dictates how the source's ID is auto-computed. **Only bump it if the source's URL structure fundamentally changes** (e.g., old manga URLs no longer work and there is no way to create a redirect). Bumping this forces all users to re-migrate their bookmarks.
 - **Self-hosted sources:** If you are adding a source for a self-hosted server (e.g., StashApp, Komga, Suwayomi), implement the `UnmeteredSource` interface in your class. This tells the app not to apply standard rate-limiting to the user's local server.
-- **Preference listeners:** When implementing `ConfigurableSource`, you do not need to manually save values inside `setOnPreferenceChangeListener`. The Android preference framework saves the value to `SharedPreferences` automatically.
 - **Update Strategy:** For gallery sources or sources where entries are completed upon upload, set `SManga.updateStrategy = UpdateStrategy.ONLY_FETCH_ONCE` so library updates skip them. The default is `ALWAYS_UPDATE`.
 - **Preserving Source ID:** If you change a source's `name` or `lang`, its auto-generated `id` changes, disconnecting existing users' libraries. To prevent this, set `id` explicitly to the old value (found in `index.json`) in the `source {}` block in `build.gradle.kts`. Do NOT override `id` in your source class, as doing so throws a fatal KSP compiler error. See [Renaming existing sources](docs/extension-module.md#renaming-existing-sources).
 - **Empty lists:** when the site lists no chapters or a chapter has no pages (locked, empty), return an empty list
@@ -421,8 +459,25 @@ The notes below go beyond what lint checks.
 
 #### Configurable Sources and Preferences
 
-- **Base URL and Mirrors:** Custom base URLs and mirror selectors are generated automatically by the `baseUrl { mirrors(...) }` and `baseUrl { custom(...) }` DSL blocks in `build.gradle.kts`. **Do not** implement these manually using `SharedPreferences` or `ListPreference`, as the KSP codegen handles preference migration, index coercion, and property overriding automatically.
-- **Other preferences:** For other custom settings (like image quality or language), implement the `ConfigurableSource` interface and use the `getPreferences()` or `getPreferencesLazy()` helpers to manage your settings.
+Always try to avoid adding preferences. Pick the behavior that works best and hardcode it. In particular:
+
+- **An option that is better for everyone:** make it the behavior. If one image host serves higher quality or
+  unwatermarked images, use that host instead of adding a setting to pick it.
+- **Base URL and mirrors:** use `baseUrl { mirrors(...) }` or `baseUrl { custom(...) }` in `build.gradle.kts`, which
+  generate the preference. Don't write your own.
+- **Rate limits, retries and fetch methods:** hardcode a value that works, and keep one way of fetching the data.
+- **Narrowing a search:** use a [filter](#filters).
+- **Filtering the chapter list:** set `scanlator`; users can filter by it in the app.
+
+Don't filter a listing on the client: a page left with no entries ends the list, even when the site has more pages.
+
+If a preference really can't be avoided:
+
+- Implement `ConfigurableSource` and read the values through `getPreferences()` or `getPreferencesLazy()`.
+- Read a value where it is used or in a `get()` property, not in a `val` or `by lazy`, so a change applies without
+  restarting the app.
+- When you rename a key or change what its value means, migrate the old value in the `getPreferencesLazy { }` block.
+- Don't save the value in `setOnPreferenceChangeListener`; Android does that when the listener returns `true`.
 
 ## Submitting the changes
 
@@ -436,4 +491,4 @@ Build your changes in Android Studio and test them in the app before submitting;
 ### Pull Request checklist
 
 The PR body starts with the checklist from [the PR template](.github/pull_request_template.md). Tick every item
-that applies.
+that applies. A check fails until the testing box is ticked.
